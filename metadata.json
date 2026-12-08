@@ -1,0 +1,6 @@
+{
+  "name": "VisuNov",
+  "description": "ブログ記事やテキストから会話劇形式のビジュアルノベルUIを自動生成・再生できるWebアプリケーションテンプレート『VisuNov（ビジュノベ）』です。複数のキャラクター、背景、演出設定の管理やクリック待ち機能に対応しています。",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

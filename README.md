@@ -1,11 +1,28 @@
-<div align="center">
+# VisuNov（ビジュノベ）
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+ブログ記事やテキストから会話劇形式のビジュアルノベルUIを自動生成・再生するWebアプリケーションテンプレートです。
 
-  <h1>Built with AI Studio</h2>
+## 主な機能
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- 記事内のシナリオタグ（`【タイトル】`、`【シーン名】`、`キャラ名: セリフ` など）を自動解析して会話劇として再生
+- 3種類のプリセットシナリオ（`汎用` / `上司と部下` / `ファンタジー`）を標準搭載
+- キャラクター・背景シーンなどのアセット設定管理（`public/assets/images/` に配置）
+- 外部ブログ記事URLやリファラー連携による自動読み込み・再生
+- URLクエリによるシネマモード（`mode=cinema`）・オート進行・ループ再生などの制御
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## ローカル実行
 
-</div>
+```bash
+npm install
+npm run dev
+```
+
+## ビルド
+
+```bash
+npm run build
+```
+
+## GitHub Pages 公開
+
+`.github/workflows/deploy.yml` による GitHub Actions 自動デプロイに対応しています。`vite.config.ts` で `base: './'` を設定しているため、任意のリポジトリ名（例: `/VisuNov/` など）に配置してもそのまま動作します。
