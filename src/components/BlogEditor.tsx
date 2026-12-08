@@ -15,7 +15,6 @@ interface BlogEditorProps {
   onUpdateBlog: (id: string, updated: Partial<BlogItem>) => void;
   onCreateBlog: () => void;
   onPlayScenario: (scenario: ParsedScenario) => void;
-  onLoadSample: (sampleId: string) => void;
   scenarios: Record<string, ScenarioConfig>;
 }
 
@@ -26,7 +25,6 @@ export default function BlogEditor({
   onUpdateBlog,
   onCreateBlog,
   onPlayScenario,
-  onLoadSample,
   scenarios
 }: BlogEditorProps) {
   const currentBlog = useMemo(() => {
@@ -44,49 +42,25 @@ export default function BlogEditor({
       <div className="flex flex-col gap-6 bg-white border border-zinc-200 rounded-2xl p-5 md:p-8 shadow-sm" id="blog-editor-main">
         {currentBlog ? (
           <>
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              {parsedScenarios.length > 0 && (
-                <div className="flex flex-wrap gap-2.5">
-                  {parsedScenarios.map((scenario) => {
-                    const config = scenarios[scenario.id];
-                    const matchedName = config ? config.name : `カスタム(${scenario.id})`;
-                    return (
-                      <button
-                        key={scenario.id}
-                        onClick={() => onPlayScenario(scenario)}
-                        className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer transform hover:-translate-y-0.5"
-                        id={`btn-play-scenario-${scenario.id}`}
-                      >
-                        <Play className="w-4 h-4 fill-current" />
-                        <span>{scenario.title || matchedName} を再生</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              
-              <div className="relative shrink-0 flex items-center">
-                <select
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val) {
-                      onLoadSample(val);
-                      e.target.value = ""; // reset after selection
-                    }
-                  }}
-                  className="appearance-none bg-zinc-100 hover:bg-zinc-200 text-zinc-600 text-xs font-bold py-2 pl-3 pr-8 rounded-lg cursor-pointer transition-colors border-none outline-none ring-0 w-[170px] truncate"
-                  title="プリセットを読み込む"
-                >
-                  <option value="">▼ プリセットを読み込む</option>
-                  <option value="preset-general">・汎用</option>
-                  <option value="preset-office">・上司と部下</option>
-                  <option value="preset-fantasy">・ファンタジー</option>
-                </select>
-                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-zinc-500">
-                  <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
-                </div>
+            {parsedScenarios.length > 0 && (
+              <div className="flex flex-wrap gap-2.5">
+                {parsedScenarios.map((scenario) => {
+                  const config = scenarios[scenario.id];
+                  const matchedName = config ? config.name : `カスタム(${scenario.id})`;
+                  return (
+                    <button
+                      key={scenario.id}
+                      onClick={() => onPlayScenario(scenario)}
+                      className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer transform hover:-translate-y-0.5"
+                      id={`btn-play-scenario-${scenario.id}`}
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      <span>{scenario.title || matchedName} を再生</span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            )}
 
             {/* Content Textarea */}
             <div className="flex flex-col notranslate" id="editor-body" translate="no">
