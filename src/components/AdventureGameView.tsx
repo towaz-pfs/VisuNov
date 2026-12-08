@@ -1470,6 +1470,7 @@ export default function AdventureGameView({
                         <OptimizedImage 
                           src={itemConfig.imageUrl} 
                           alt={itemConfig.name}
+                          referrerPolicy="no-referrer"
                           optimizeOptions={{ maxWidth: 512, maxHeight: 512, quality: 0.85 }}
                           className="max-h-[38dvh] sm:max-h-[44dvh] max-w-[80vw] object-contain rounded-2xl border-2 border-white/20"
                         />

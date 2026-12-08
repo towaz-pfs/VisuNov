@@ -55,6 +55,13 @@ export const DEFAULT_SCENARIOS: Record<string, ScenarioConfig> = {
       "標準": "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80",
       "オフィス": "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80",
       "給湯室": "https://images.unsplash.com/photo-1588854337236-6889d631faa8?auto=format&fit=crop&w=1200&q=80"
+    },
+    items: {
+      "パソコン": {
+        key: "パソコン",
+        name: "パソコン",
+        imageUrl: "./assets/images/office_laptop_item_1796698731879.jpg"
+      }
     }
   },
   "ファンタジー": {

@@ -422,6 +422,63 @@ export default function ScenarioManager({ scenarios, onUpdateScenarios }: Scenar
               </div>
             )}
 
+            {/* Items config card boards */}
+            {activeScenario.items && Object.keys(activeScenario.items).length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-purple-600" />
+                    アイテム設定 (【アイテム】タグで表示)
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {Object.entries(activeScenario.items).map(([itemKey, item]) => (
+                    <div key={itemKey} className="border border-zinc-200 rounded-xl p-4 flex flex-col gap-3 bg-zinc-50/50">
+                      <div className="flex items-start gap-3">
+                        <div className="w-16 h-16 rounded-xl border border-zinc-200 overflow-hidden bg-white shrink-0 shadow relative group">
+                          {previewMode === 'optimized' ? (
+                            <OptimizedImage
+                              src={item.imageUrl}
+                              alt={`Item ${item.name}`}
+                              optimizeOptions={{ maxWidth: 400, maxHeight: 400, quality: 0.85 }}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover cursor-pointer hover:opacity-80 transition-opacity"
+                              onClick={() => setExpandedImage({ url: item.imageUrl, title: `【アイテム】${item.name}` })}
+                            />
+                          ) : (
+                            <img
+                              src={item.imageUrl}
+                              alt={`Item ${item.name}`}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover cursor-pointer hover:opacity-80 transition-opacity"
+                              onClick={() => setExpandedImage({ url: item.imageUrl, title: `【アイテム】${item.name}` })}
+                            />
+                          )}
+                          <span className={`absolute bottom-1 right-1 text-[7.5px] font-mono px-1 py-0.2 rounded font-bold ${previewMode === 'optimized' ? 'bg-purple-600 text-white' : 'bg-black/70 text-white'}`}>
+                            {previewMode === 'optimized' ? 'WebP' : '原本'}
+                          </span>
+                        </div>
+                        <div className="flex-1 space-y-1">
+                          <div className="text-[10px] font-mono text-zinc-400">
+                            呼び出しタグ: <span className="text-zinc-700 font-bold font-sans bg-zinc-100 px-1 py-0.5 rounded">【アイテム】{itemKey}</span>
+                          </div>
+                          <div>
+                            <label className="block text-[9px] font-bold text-zinc-500 mt-2 mb-0.5">画像URL</label>
+                            <input
+                              type="text"
+                              value={item.imageUrl}
+                              readOnly
+                              className="w-full text-xs px-2 py-1 rounded border border-zinc-200 bg-zinc-100 text-zinc-500 font-mono cursor-not-allowed"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Character list config card boards */}
             <div>
               <div className="flex items-center justify-between mb-4">
