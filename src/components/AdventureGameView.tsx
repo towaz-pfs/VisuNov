@@ -1520,13 +1520,13 @@ export default function AdventureGameView({
           )}
         </main>
 
-      {/* Bottom segment for dialog box (always at bottom; +180px safe zone only on portrait/vertical cinemaMode for TikTok UI, no extra offset on PC/landscape) */}
+      {/* Bottom segment for dialog box (always at bottom; 120px safe zone only on portrait/vertical cinemaMode for mobile/TikTok UI, no extra offset on PC/landscape) */}
       <footer
         className={`relative z-20 shrink-0 flex flex-col justify-end pointer-events-none transition-all duration-300 ${
           cinemaMode
             ? windowSize.width > windowSize.height
               ? 'pt-2 pb-3 sm:pt-3 sm:pb-4 px-4 sm:px-8'
-              : 'pt-2 pb-[188px] sm:pt-3 sm:pb-[196px] px-4 sm:px-8'
+              : 'pt-2 pb-[120px] sm:pt-3 px-4 sm:px-8'
             : msgStyle.footerPadding
         }`}
       >
