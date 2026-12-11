@@ -498,41 +498,64 @@ export default function App() {
       addLog(`[方法2 失敗] ダイレクトフェッチがCORSポリシーまたは接続制限によりブロックされました。理由: ${directError.message || directError}`);
     }
 
-    // --- PHASE 3: METHOD 3 (Fast Public CORS Proxy: cors.eu.org) ---
-    const corsEuTargets = isAlreadyNoteApiUrl
-      ? [{ label: "方法3:cors.eu.org(note API)", target: cleanFetchUrl }]
+    const proxyTargets = isAlreadyNoteApiUrl
+      ? [{ suffix: "(note API)", target: cleanFetchUrl }]
       : noteApiUrl
         ? [
-            { label: "方法3a:cors.eu.org(note API)", target: noteApiUrl },
-            { label: "方法3b:cors.eu.org(HTML)", target: cleanFetchUrl },
+            { suffix: "(note API)", target: noteApiUrl },
+            { suffix: "(HTML)", target: cleanFetchUrl },
           ]
-        : [{ label: "方法3:cors.eu.org", target: cleanFetchUrl }];
+        : [{ suffix: "", target: cleanFetchUrl }];
 
-    for (const item of corsEuTargets) {
+    // --- PHASE 3: METHOD 3 (Primary Public CORS Proxy: corsproxy.net) ---
+    for (const item of proxyTargets) {
+      const label = `方法3:corsproxy.net${item.suffix}`;
       try {
-        addLog(`[${item.label}] 高速パブリックCORSプロキシ (cors.eu.org) 経由で取得を試みます...`);
+        addLog(`[${label}] パブリックCORSプロキシ (corsproxy.net) 経由で取得を試みます...`);
+        const pUrl = `https://corsproxy.net/?url=${encodeURIComponent(item.target)}`;
+        addLog(`プロキシURL: ${pUrl}`);
+
+        const proxyRes = await fetchWithTimeout(pUrl, 7000);
+        addLog(`corsproxy.net 応答: HTTP ${proxyRes.status}`);
+
+        if (proxyRes.ok) {
+          const content = await proxyRes.text();
+          if (tryParsingContent(content, label)) return;
+        } else {
+          addLog(`corsproxy.net がエラーを返しました。HTTP ${proxyRes.status}`);
+        }
+      } catch (e: any) {
+        addLog(`[${label} 失敗] corsproxy.net からのエラー: ${e.message || e}`);
+      }
+    }
+
+    // --- PHASE 4: METHOD 4 (Secondary Public CORS Proxy: cors.eu.org) ---
+    for (const item of proxyTargets) {
+      const label = `方法4:cors.eu.org${item.suffix}`;
+      try {
+        addLog(`[${label}] 高速パブリックCORSプロキシ (cors.eu.org) 経由で取得を試みます...`);
         const pUrl = `https://cors.eu.org/${item.target}`;
         addLog(`プロキシURL: ${pUrl}`);
 
-        const proxyRes = await fetchWithTimeout(pUrl, 6000);
+        const proxyRes = await fetchWithTimeout(pUrl, 5000);
         addLog(`cors.eu.org 応答: HTTP ${proxyRes.status}`);
 
         if (proxyRes.ok) {
           const content = await proxyRes.text();
-          if (tryParsingContent(content, item.label)) return;
+          if (tryParsingContent(content, label)) return;
         } else {
           addLog(`cors.eu.org がエラーを返しました。HTTP ${proxyRes.status}`);
         }
       } catch (e: any) {
-        addLog(`[${item.label} 失敗] cors.eu.org からのエラー: ${e.message || e}`);
+        addLog(`[${label} 失敗] cors.eu.org からのエラー: ${e.message || e}`);
       }
     }
 
-    // --- PHASE 4: METHOD 4 (Universal Reader Proxy: r.jina.ai) ---
-    // Skip r.jina.ai when targeting note JSON API directly (blocked by CloudFront for Jina; use allorigins directly)
+    // --- PHASE 5: METHOD 5 (Universal Reader Proxy: r.jina.ai) ---
+    // Skip r.jina.ai when targeting note JSON API directly (blocked by CloudFront for Jina)
     if (!isAlreadyNoteApiUrl) {
       try {
-        addLog(`[方法4] 汎用リーダープロキシ (r.jina.ai) 経由で記事本文の取得を試みます...`);
+        addLog(`[方法5] 汎用リーダープロキシ (r.jina.ai) 経由で記事本文の取得を試みます...`);
         const pUrl = `https://r.jina.ai/${finalCleanUrl}`;
         addLog(`プロキシURL: ${pUrl}`);
 
@@ -541,39 +564,38 @@ export default function App() {
 
         if (proxyRes.ok) {
           const mdContent = await proxyRes.text();
-          if (tryParsingContent(mdContent, "方法4:r.jina.ai")) return;
+          if (tryParsingContent(mdContent, "方法5:r.jina.ai")) return;
         } else {
           addLog(`r.jina.ai がエラーを返しました。HTTP ${proxyRes.status}`);
         }
       } catch (e: any) {
-        addLog(`[方法4 失敗] r.jina.ai からのエラー: ${e.message || e}`);
+        addLog(`[方法5 失敗] r.jina.ai からのエラー: ${e.message || e}`);
       }
     }
 
-    // --- PHASE 5: METHOD 5 (Backup Public Proxy: allorigins.win) ---
+    // --- PHASE 6: METHOD 6 (Backup Public Proxy: allorigins.win/raw) ---
     try {
-      addLog(`[方法5] バックアッププロキシ (allorigins.win) を使った迂回を試みます...`);
+      addLog(`[方法6] バックアッププロキシ (allorigins.win) を使った迂回を試みます...`);
       const targetForAllOrigins = noteApiUrl || cleanFetchUrl;
-      const corsProxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetForAllOrigins)}&_=${Date.now()}`;
+      const corsProxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetForAllOrigins)}&_=${Date.now()}`;
       addLog(`フェッチ先: ${corsProxyUrl}`);
       
       const response = await fetchWithTimeout(corsProxyUrl, 8000);
       addLog(`allorigins.win 応答: HTTP ${response.status}`);
       
       if (response.ok) {
-        const data = await response.json();
-        const htmlContent = data.contents;
-        if (tryParsingContent(htmlContent, "方法5:allorigins")) return;
+        const htmlContent = await response.text();
+        if (tryParsingContent(htmlContent, "方法6:allorigins")) return;
       } else {
         addLog(`alloriginsプロキシサーバーがエラーを返しました。HTTP: ${response.status}`);
       }
     } catch (err: any) {
-      addLog(`[方法5 失敗] allorigins.win でエラーが発生しました。理由: ${err.message || err}`);
+      addLog(`[方法6 失敗] allorigins.win でエラーが発生しました。理由: ${err.message || err}`);
     }
 
-    // --- PHASE 6: METHOD 6 (Backup Public Proxy: codetabs.com) ---
+    // --- PHASE 7: METHOD 7 (Backup Public Proxy: codetabs.com) ---
     try {
-      addLog(`[方法6] 最終バックアッププロキシ (codetabs.com) を使った迂回を試みます...`);
+      addLog(`[方法7] 最終バックアッププロキシ (codetabs.com) を使った迂回を試みます...`);
       const targetForCodetabs = noteApiUrl || cleanFetchUrl;
       const pUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetForCodetabs)}`;
       addLog(`プロキシURL: ${pUrl}`);
@@ -583,12 +605,12 @@ export default function App() {
       
       if (proxyRes.ok) {
         const htmlContent = await proxyRes.text();
-        if (tryParsingContent(htmlContent, "方法6:codetabs")) return;
+        if (tryParsingContent(htmlContent, "方法7:codetabs")) return;
       } else {
         addLog(`codetabs.com がエラーを返しました。HTTP ${proxyRes.status}`);
       }
     } catch (e: any) {
-      addLog(`[方法6 失敗] codetabs.com からのエラー: ${e.message || e}`);
+      addLog(`[方法7 失敗] codetabs.com からのエラー: ${e.message || e}`);
     }
 
     // --- UNABLE TO FETCH CONTEXTS (FATAL) ---

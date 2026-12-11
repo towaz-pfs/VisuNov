@@ -100,12 +100,12 @@ async function startServer() {
       logs.push(`[Proxy] Strategy 1 failed/timed out in ${Date.now() - t0}ms. Error: ${e.message || e}`);
     }
 
-    // Strategy 2: Fetch via cors.eu.org on server-side
+    // Strategy 2: Fetch via corsproxy.net on server-side
     const t1 = Date.now();
     try {
-      logs.push(`[Proxy] Strategy 2: cors.eu.org Fetch beginning...`);
-      const corsEuUrl = `https://cors.eu.org/${targetUrl}`;
-      const response = await fetchWithTimeout(corsEuUrl, { headers, method: "GET" }, 5000);
+      logs.push(`[Proxy] Strategy 2: corsproxy.net Fetch beginning...`);
+      const corsProxyNetUrl = `https://corsproxy.net/?url=${encodeURIComponent(targetUrl)}`;
+      const response = await fetchWithTimeout(corsProxyNetUrl, { headers, method: "GET" }, 6000);
       logs.push(`[Proxy] Strategy 2 responded with HTTP ${response.status}`);
       if (response.ok) {
         const html = await response.text();
