@@ -454,8 +454,9 @@ export function extractEntryLinks(html: string, baseUrl: string): { url: string;
     const isHatenaEntry = href.match(/https:\/\/[a-zA-Z0-9_-]+\.hatenablog\.com\/entry\/\d{4}\/\d{2}\/\d{2}\/\d+/) ||
                           href.match(/https:\/\/[a-zA-Z0-9_-]+\.hatenablog\.com\/entry\/[a-zA-Z0-9_-]+/) ||
                           href.includes('.hatenablog.com/entry/');
+    const isNoteEntry = href.match(/https:\/\/note\.com\/[a-zA-Z0-9_-]+\/n\/[a-zA-Z0-9]+/);
 
-    if ((isAmebloEntry || isHatenaEntry) && !seenUrls.has(href)) {
+    if ((isAmebloEntry || isHatenaEntry || isNoteEntry) && !seenUrls.has(href)) {
       seenUrls.add(href);
       const linkText = (a.textContent || '').replace(/\s+/g, ' ').trim();
       links.push({

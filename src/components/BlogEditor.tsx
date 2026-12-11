@@ -129,6 +129,24 @@ export default function BlogEditor({
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
+                  <span className="bg-emerald-100 text-emerald-800 font-mono font-bold px-1 py-0.5 rounded text-[10.5px] select-all shrink-0">【アイテム】アイテム名</span>
+                  <span className="leading-relaxed">
+                    設定済みのアイテム画像を画面中央に表示します（例：<code className="bg-zinc-200 px-0.5">【アイテム】パソコン</code>）。ナレーション中は表示を維持し、誰かが発言するかシーンが切り替わると消えます。
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="bg-emerald-100 text-emerald-800 font-mono font-bold px-1 py-0.5 rounded text-[10.5px] select-all shrink-0">【シーン】（別アセット）シーン名</span>
+                  <span className="leading-relaxed">
+                    ゲスト背景：別アセットに登録された背景を呼び出せます（例：<code className="bg-zinc-200 px-0.5">【シーン】（ファンタジー）標準</code>）。
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="bg-emerald-100 text-emerald-800 font-mono font-bold px-1 py-0.5 rounded text-[10.5px] select-all shrink-0">【登場人物】（別アセット）役名</span>
+                  <span className="leading-relaxed">
+                    ゲスト参加：別アセットのキャラを混在して登場させられます（例：<code className="bg-zinc-200 px-0.5">【登場人物】（ファンタジー）姫、部下</code>）。
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
                   <span className="bg-emerald-100 text-emerald-800 font-mono font-bold px-1 py-0.5 rounded text-[10.5px] select-all shrink-0">【おわり】</span>
                   <span className="leading-relaxed">
                     または <code className="bg-zinc-200 px-0.5 font-bold">【終了】</code> を記載した時点で、会話ゲームを終了させ地文（ブログ通常文）に戻します。
@@ -144,9 +162,17 @@ export default function BlogEditor({
 はじめての会話劇
 
 【上司と部下】
-上司: お疲れ様。順調に進んでいるかな？
+【シーン】標準
+【登場人物】上司、部下
+上司: お疲れ様。これを見て。
+【アイテム】パソコン
+最新型のノートPCだ。
+部下: すごいですね！
 
-部下: はい、ばっちりです！
+【シーン】（ファンタジー）標準
+【登場人物】（ファンタジー）姫、部下
+姫: 異世界からも参加できますわ！
+部下: びっくりした！
 【おわり】`}
               </pre>
             </div>

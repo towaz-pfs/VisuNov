@@ -15,6 +15,32 @@ import { BookOpen, Sliders, Play, Compass, Info, Share2, Copy, Check, Link, Rota
 import { AnimatePresence, motion } from 'motion/react';
 
 const extractTextFromHtml = (htmlContent: string) => {
+  const trimmedRaw = htmlContent.trim();
+
+  // 0a. Jina Reader (r.jina.ai) Markdown/text response support
+  if (trimmedRaw.startsWith('Title:') && trimmedRaw.includes('Markdown Content:')) {
+    const mdIdx = htmlContent.indexOf('Markdown Content:');
+    let mdText = htmlContent.slice(mdIdx + 'Markdown Content:'.length);
+    // Preserve link URLs for 【続く】 detection: [label](https://...) -> label https://...
+    mdText = mdText.replace(/\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '$1 $2');
+    // Normalize markdown trailing two-space line breaks
+    mdText = mdText.replace(/[ \t]+\n/g, '\n');
+    return mdText.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
+  }
+
+  // 0b. Direct JSON API response support (e.g. note.com /api/v3/notes/<key>)
+  if (trimmedRaw.startsWith('{')) {
+    try {
+      const parsedJson = JSON.parse(trimmedRaw);
+      const noteBody = parsedJson?.data?.body;
+      if (typeof noteBody === 'string' && noteBody.trim().length > 0) {
+        htmlContent = `<body>${noteBody}</body>`;
+      }
+    } catch (e) {
+      // Not valid JSON; continue with HTML parsing
+    }
+  }
+
   const parser = new DOMParser();
   const doc = parser.parseFromString(htmlContent, 'text/html');
 
@@ -391,13 +417,32 @@ export default function App() {
       }
     };
 
+    const fetchWithTimeout = async (url: string, timeoutMs = 6000) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { cache: 'no-store', signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    // Detect note.com article URL to leverage its fast, lightweight public API v3
+    const noteMatch = finalCleanUrl.match(/^https?:\/\/note\.com\/[^/]+\/n\/([a-zA-Z0-9]+)/i);
+    const noteApiUrl = noteMatch
+      ? `https://note.com/api/v3/notes/${noteMatch[1]}?_=${Date.now()}`
+      : null;
+    if (noteApiUrl) {
+      addLog(`note.com の記事URLを検出しました。高速APIエンドポイントも併用します: ${noteApiUrl}`);
+    }
+
     // --- PHASE 1: METHOD 1 (Server-side PC Proxy) ---
     try {
       const localProxyUrl = `/api/proxy?url=${encodeURIComponent(cleanFetchUrl)}`;
       addLog(`[方法1] サーバーサイド PC User-Agent プロキシを呼び出します...`);
       addLog(`プロキシ転送先エンドポイント: ${localProxyUrl}`);
       
-      const response = await fetch(localProxyUrl, { cache: 'no-store' });
+      const response = await fetchWithTimeout(localProxyUrl, 5000);
       addLog(`プロキシサーバーが HTTP ステータス ${response.status} で応答しました。`);
       
       if (response.ok) {
@@ -423,7 +468,7 @@ export default function App() {
     // --- PHASE 2: METHOD 2 (Direct Client Fetch) ---
     try {
       addLog(`[方法2] クライアント側ダイレクトフェッチを試行します (CORS制限の解除確認)...`);
-      const directRes = await fetch(cleanFetchUrl, { cache: 'no-store' });
+      const directRes = await fetchWithTimeout(cleanFetchUrl, 4000);
       addLog(`ダイレクトフェッチ応答: HTTPステータス: ${directRes.status}`);
       
       if (directRes.ok) {
@@ -436,51 +481,61 @@ export default function App() {
       addLog(`[方法2 失敗] ダイレクトフェッチがCORSポリシーまたは接続制限によりブロックされました。理由: ${directError.message || directError}`);
     }
 
-    // --- PHASE 3: METHOD 3 (Public High-speed Proxy: corsproxy.io) ---
-    try {
-      addLog(`[方法3] 超高速パブリックCORSプロキシ (corsproxy.io) 経由で取得を試みます...`);
-      const pUrl = `https://corsproxy.io/?url=${encodeURIComponent(cleanFetchUrl)}`;
-      addLog(`プロキシーURL: ${pUrl}`);
-      
-      const proxyRes = await fetch(pUrl, { cache: 'no-store' });
-      addLog(`corsproxy.io 応答: HTTP ${proxyRes.status}`);
-      
-      if (proxyRes.ok) {
-        const htmlContent = await proxyRes.text();
-        if (tryParsingContent(htmlContent, "方法3:corsproxy")) return;
-      } else {
-        addLog(`corsproxy.io がエラーを返しました。HTTP ${proxyRes.status}`);
+    // --- PHASE 3: METHOD 3 (Fast Public CORS Proxy: cors.eu.org) ---
+    const corsEuTargets = noteApiUrl
+      ? [
+          { label: "方法3a:cors.eu.org(note API)", target: noteApiUrl },
+          { label: "方法3b:cors.eu.org(HTML)", target: cleanFetchUrl },
+        ]
+      : [{ label: "方法3:cors.eu.org", target: cleanFetchUrl }];
+
+    for (const item of corsEuTargets) {
+      try {
+        addLog(`[${item.label}] 高速パブリックCORSプロキシ (cors.eu.org) 経由で取得を試みます...`);
+        const pUrl = `https://cors.eu.org/${item.target}`;
+        addLog(`プロキシURL: ${pUrl}`);
+
+        const proxyRes = await fetchWithTimeout(pUrl, 6000);
+        addLog(`cors.eu.org 応答: HTTP ${proxyRes.status}`);
+
+        if (proxyRes.ok) {
+          const content = await proxyRes.text();
+          if (tryParsingContent(content, item.label)) return;
+        } else {
+          addLog(`cors.eu.org がエラーを返しました。HTTP ${proxyRes.status}`);
+        }
+      } catch (e: any) {
+        addLog(`[${item.label} 失敗] cors.eu.org からのエラー: ${e.message || e}`);
       }
-    } catch (e: any) {
-      addLog(`[方法3 失敗] corsproxy.io からのエラー: ${e.message || e}`);
     }
 
-    // --- PHASE 4: METHOD 4 (Public Proxy: codetabs.com) ---
+    // --- PHASE 4: METHOD 4 (Universal Reader Proxy: r.jina.ai) ---
     try {
-      addLog(`[方法4] 汎用CORSプロキシ (codetabs.com) を使ったクライアント側迂回を試みます...`);
-      const pUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(cleanFetchUrl)}`;
-      addLog(`プロキシーURL: ${pUrl}`);
-      
-      const proxyRes = await fetch(pUrl, { cache: 'no-store' });
-      addLog(`codetabs.com 応答: HTTP ${proxyRes.status}`);
-      
+      addLog(`[方法4] 汎用リーダープロキシ (r.jina.ai) 経由で記事本文の取得を試みます...`);
+      const pUrl = `https://r.jina.ai/${finalCleanUrl}`;
+      addLog(`プロキシURL: ${pUrl}`);
+
+      const proxyRes = await fetchWithTimeout(pUrl, 8000);
+      addLog(`r.jina.ai 応答: HTTP ${proxyRes.status}`);
+
       if (proxyRes.ok) {
-        const htmlContent = await proxyRes.text();
-        if (tryParsingContent(htmlContent, "方法4:codetabs")) return;
+        const mdContent = await proxyRes.text();
+        if (tryParsingContent(mdContent, "方法4:r.jina.ai")) return;
       } else {
-        addLog(`codetabs.com がエラーを返しました。HTTP ${proxyRes.status}`);
+        addLog(`r.jina.ai がエラーを返しました。HTTP ${proxyRes.status}`);
       }
     } catch (e: any) {
-      addLog(`[方法4 失敗] codetabs.com からのエラー: ${e.message || e}`);
+      addLog(`[方法4 失敗] r.jina.ai からのエラー: ${e.message || e}`);
     }
 
     // --- PHASE 5: METHOD 5 (Backup Public Proxy: allorigins.win) ---
     try {
-      addLog(`[方法5] 最終バックアッププロキシ (allorigins.win) を使った迂回を試みます...`);
-      const corsProxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(cleanFetchUrl)}&_=${Date.now()}`;
+      addLog(`[方法5] バックアッププロキシ (allorigins.win) を使った迂回を試みます...`);
+      const targetForAllOrigins = noteApiUrl || cleanFetchUrl;
+      const corsProxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetForAllOrigins)}&_=${Date.now()}`;
       addLog(`フェッチ先: ${corsProxyUrl}`);
       
-      const response = await fetch(corsProxyUrl, { cache: 'no-store' });
+      const response = await fetchWithTimeout(corsProxyUrl, 6000);
       addLog(`allorigins.win 応答: HTTP ${response.status}`);
       
       if (response.ok) {
@@ -491,11 +546,31 @@ export default function App() {
         addLog(`alloriginsプロキシサーバーがエラーを返しました。HTTP: ${response.status}`);
       }
     } catch (err: any) {
-      addLog(`[方法5 失敗] パブリックCORSプロキシも動作しません。理由: ${err.message || err}`);
+      addLog(`[方法5 失敗] allorigins.win でエラーが発生しました。理由: ${err.message || err}`);
+    }
+
+    // --- PHASE 6: METHOD 6 (Backup Public Proxy: codetabs.com) ---
+    try {
+      addLog(`[方法6] 最終バックアッププロキシ (codetabs.com) を使った迂回を試みます...`);
+      const targetForCodetabs = noteApiUrl || cleanFetchUrl;
+      const pUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetForCodetabs)}`;
+      addLog(`プロキシURL: ${pUrl}`);
+      
+      const proxyRes = await fetchWithTimeout(pUrl, 5000);
+      addLog(`codetabs.com 応答: HTTP ${proxyRes.status}`);
+      
+      if (proxyRes.ok) {
+        const htmlContent = await proxyRes.text();
+        if (tryParsingContent(htmlContent, "方法6:codetabs")) return;
+      } else {
+        addLog(`codetabs.com がエラーを返しました。HTTP ${proxyRes.status}`);
+      }
+    } catch (e: any) {
+      addLog(`[方法6 失敗] codetabs.com からのエラー: ${e.message || e}`);
     }
 
     // --- UNABLE TO FETCH CONTEXTS (FATAL) ---
-    setUrlFetchError("ブログの自動抽出に完全に失敗しました。ブログ（はてなブログ、アメブロなど）に記述されている【タイトル】などのアドベンチャータグ定義が、全角括弧で正しく定義されているかご確認ください。また、手動で記事テキストをコピーして「記事の下書き編集」に貼り付けてテストすることも可能です。");
+    setUrlFetchError("ブログの自動抽出に失敗しました。ブログ（note、はてなブログ、アメブロなど）に記述されている【タイトル】などのタグが全角括弧で正しく定義されているかご確認ください。また、手動で記事テキストをコピーしてメイン画面に貼り付けてテストすることも可能です。");
     setIsLoadingUrl(false);
   };
 

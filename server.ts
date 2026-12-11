@@ -100,16 +100,16 @@ async function startServer() {
       logs.push(`[Proxy] Strategy 1 failed/timed out in ${Date.now() - t0}ms. Error: ${e.message || e}`);
     }
 
-    // Strategy 2: Fetch via corsproxy.io on server-side
+    // Strategy 2: Fetch via cors.eu.org on server-side
     const t1 = Date.now();
     try {
-      logs.push(`[Proxy] Strategy 2: corsproxy.io Fetch beginning...`);
-      const corsProxyUrl = `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`;
-      const response = await fetchWithTimeout(corsProxyUrl, { headers, method: "GET" }, 4000);
+      logs.push(`[Proxy] Strategy 2: cors.eu.org Fetch beginning...`);
+      const corsEuUrl = `https://cors.eu.org/${targetUrl}`;
+      const response = await fetchWithTimeout(corsEuUrl, { headers, method: "GET" }, 5000);
       logs.push(`[Proxy] Strategy 2 responded with HTTP ${response.status}`);
       if (response.ok) {
         const html = await response.text();
-        if (html && html.trim().length > 500) {
+        if (html && html.trim().length > 200) {
           logs.push(`[Proxy] Strategy 2 succeeded! Loaded ${html.length} chars in ${Date.now() - t1}ms`);
           return res.json({ success: true, html, logs });
         } else {
@@ -120,41 +120,41 @@ async function startServer() {
       logs.push(`[Proxy] Strategy 2 failed/timed out in ${Date.now() - t1}ms. Error: ${e.message || e}`);
     }
 
-    // Strategy 3: Fetch via api.allorigins.win on server-side
+    // Strategy 3: Fetch via r.jina.ai reader proxy on server-side
     const t2 = Date.now();
     try {
-      logs.push(`[Proxy] Strategy 3: api.allorigins.win Fetch beginning...`);
-      const allOriginsUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}&_=${Date.now()}`;
-      const response = await fetchWithTimeout(allOriginsUrl, { method: "GET" }, 4500);
+      logs.push(`[Proxy] Strategy 3: r.jina.ai Fetch beginning...`);
+      const jinaUrl = `https://r.jina.ai/${targetUrl}`;
+      const response = await fetchWithTimeout(jinaUrl, { headers, method: "GET" }, 6000);
       logs.push(`[Proxy] Strategy 3 responded with HTTP ${response.status}`);
       if (response.ok) {
-        const data = await response.json();
-        const html = data?.contents;
-        if (html && html.trim().length > 500) {
+        const html = await response.text();
+        if (html && html.trim().length > 100) {
           logs.push(`[Proxy] Strategy 3 succeeded! Loaded ${html.length} chars in ${Date.now() - t2}ms`);
           return res.json({ success: true, html, logs });
         } else {
-          logs.push(`[Proxy] Strategy 3 returned null/short contents.`);
+          logs.push(`[Proxy] Strategy 3 returned short content (${html?.length || 0} chars).`);
         }
       }
     } catch (e: any) {
       logs.push(`[Proxy] Strategy 3 failed/timed out in ${Date.now() - t2}ms. Error: ${e.message || e}`);
     }
 
-    // Strategy 4: Fetch via codetabs.com on server-side
+    // Strategy 4: Fetch via api.allorigins.win on server-side
     const t3 = Date.now();
     try {
-      logs.push(`[Proxy] Strategy 4: codetabs.com Fetch beginning...`);
-      const codetabsUrl = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`;
-      const response = await fetchWithTimeout(codetabsUrl, { headers, method: "GET" }, 4000);
+      logs.push(`[Proxy] Strategy 4: api.allorigins.win Fetch beginning...`);
+      const allOriginsUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}&_=${Date.now()}`;
+      const response = await fetchWithTimeout(allOriginsUrl, { method: "GET" }, 4500);
       logs.push(`[Proxy] Strategy 4 responded with HTTP ${response.status}`);
       if (response.ok) {
-        const html = await response.text();
-        if (html && html.trim().length > 500) {
+        const data = await response.json();
+        const html = data?.contents;
+        if (html && html.trim().length > 200) {
           logs.push(`[Proxy] Strategy 4 succeeded! Loaded ${html.length} chars in ${Date.now() - t3}ms`);
           return res.json({ success: true, html, logs });
         } else {
-          logs.push(`[Proxy] Strategy 4 returned short content.`);
+          logs.push(`[Proxy] Strategy 4 returned null/short contents.`);
         }
       }
     } catch (e: any) {
