@@ -7,6 +7,7 @@ import React, { useMemo } from 'react';
 import { BlogItem, ParsedScenario, ScenarioConfig } from '../types';
 import { parseBlogContent } from '../utils/parser';
 import { FileText, Play, Plus, BookOpen, AlertCircle, Layout, HelpCircle, RotateCcw } from 'lucide-react';
+import PlayLinkGenerator from './PlayLinkGenerator';
 
 interface BlogEditorProps {
   blogs: BlogItem[];
@@ -16,6 +17,11 @@ interface BlogEditorProps {
   onCreateBlog: () => void;
   onPlayScenario: (scenario: ParsedScenario) => void;
   scenarios: Record<string, ScenarioConfig>;
+  appBaseUrl: string;
+  integrationBlogUrl: string;
+  onIntegrationBlogUrlChange: (url: string) => void;
+  onTestLoadUrl: (url: string) => void;
+  cinemaQuerySuffix?: string;
 }
 
 export default function BlogEditor({
@@ -25,7 +31,12 @@ export default function BlogEditor({
   onUpdateBlog,
   onCreateBlog,
   onPlayScenario,
-  scenarios
+  scenarios,
+  appBaseUrl,
+  integrationBlogUrl,
+  onIntegrationBlogUrlChange,
+  onTestLoadUrl,
+  cinemaQuerySuffix = '',
 }: BlogEditorProps) {
   const currentBlog = useMemo(() => {
     return blogs.find((b) => b.id === selectedBlogId) || blogs[0];
@@ -38,6 +49,17 @@ export default function BlogEditor({
 
   return (
     <div className="max-w-4xl mx-auto flex flex-col gap-6 p-4 md:p-6" id="blog-editor-root">
+      {/* Quick Play Link Generator (Rich Card Base64 ?u=..., note short ?n=..., Normal ?url=...) */}
+      <div className="shadow-sm rounded-2xl" id="top-play-link-generator">
+        <PlayLinkGenerator
+          baseUrl={appBaseUrl}
+          blogUrl={integrationBlogUrl}
+          onBlogUrlChange={onIntegrationBlogUrlChange}
+          onTestLoad={onTestLoadUrl}
+          cinemaQuerySuffix={cinemaQuerySuffix}
+        />
+      </div>
+
       {/* Editor & Scenario Play Area */}
       <div className="flex flex-col gap-6 bg-white border border-zinc-200 rounded-2xl p-5 md:p-8 shadow-sm" id="blog-editor-main">
         {currentBlog ? (

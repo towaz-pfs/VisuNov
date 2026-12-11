@@ -9,7 +9,9 @@ import { DEFAULT_BLOGS, DEFAULT_SCENARIOS } from './data/scenarios';
 import BlogEditor from './components/BlogEditor';
 import ScenarioManager from './components/ScenarioManager';
 import AdventureGameView from './components/AdventureGameView';
+import PlayLinkGenerator from './components/PlayLinkGenerator';
 import { parseBlogContent, extractEntryLinks } from './utils/parser';
+import { decodeBase64UrlToUrl, extractNoteArticleId } from './utils/urlCodec';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { BookOpen, Sliders, Play, Compass, Info, Share2, Copy, Check, Link, RotateCcw, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -165,7 +167,7 @@ export default function App() {
   const [selectedBlogId, setSelectedBlogId] = useState<string>(DEFAULT_BLOGS[0]?.id || '');
   const [activeTab, setActiveTab] = useState<'editor' | 'scenarios' | 'integration'>('editor');
   const [copiedText, setCopiedText] = useState(false);
-  const [integrationBlogUrl, setIntegrationBlogUrl] = useState('https://example.com/my-blog-post');
+  const [integrationBlogUrl, setIntegrationBlogUrl] = useState('');
   const [integrationCinemaMode, setIntegrationCinemaMode] = useState(false);
   
   // Game state: when populated, shows the adventure game popup overlay over the whole screen
@@ -250,7 +252,9 @@ export default function App() {
   const [isReferrerMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const searchParams = new URLSearchParams(window.location.search);
-    const hasPlayerParams = searchParams.has('url') || 
+    const hasPlayerParams = searchParams.has('n') ||
+                            searchParams.has('u') ||
+                            searchParams.has('url') || 
                             searchParams.has('blog_url') || 
                             searchParams.has('auto') || 
                             searchParams.has('content') || 
@@ -439,13 +443,14 @@ export default function App() {
       }
     };
 
-    // Detect note.com article URL to leverage its fast, lightweight public API v3
-    const noteMatch = finalCleanUrl.match(/^https?:\/\/note\.com\/[^/]+\/n\/([a-zA-Z0-9]+)/i);
-    const noteApiUrl = noteMatch
-      ? `https://note.com/api/v3/notes/${noteMatch[1]}?_=${Date.now()}`
+    // Detect note.com article URL or note API URL to leverage its fast, lightweight public API v3
+    const noteArticleId = extractNoteArticleId(finalCleanUrl);
+    const isAlreadyNoteApiUrl = /^https?:\/\/note\.com\/api\/v3\/notes\/[a-zA-Z0-9]+/i.test(finalCleanUrl);
+    const noteApiUrl = noteArticleId
+      ? `https://note.com/api/v3/notes/${noteArticleId}?_=${Date.now()}`
       : null;
     if (noteApiUrl) {
-      addLog(`note.com の記事URLを検出しました。高速APIエンドポイントも併用します: ${noteApiUrl}`);
+      addLog(`note.com の記事ID (${noteArticleId}) を検出しました。高速APIエンドポイントを使用します: ${noteApiUrl}`);
     }
 
     // --- PHASE 1: METHOD 1 (Server-side PC Proxy) ---
@@ -494,12 +499,14 @@ export default function App() {
     }
 
     // --- PHASE 3: METHOD 3 (Fast Public CORS Proxy: cors.eu.org) ---
-    const corsEuTargets = noteApiUrl
-      ? [
-          { label: "方法3a:cors.eu.org(note API)", target: noteApiUrl },
-          { label: "方法3b:cors.eu.org(HTML)", target: cleanFetchUrl },
-        ]
-      : [{ label: "方法3:cors.eu.org", target: cleanFetchUrl }];
+    const corsEuTargets = isAlreadyNoteApiUrl
+      ? [{ label: "方法3:cors.eu.org(note API)", target: cleanFetchUrl }]
+      : noteApiUrl
+        ? [
+            { label: "方法3a:cors.eu.org(note API)", target: noteApiUrl },
+            { label: "方法3b:cors.eu.org(HTML)", target: cleanFetchUrl },
+          ]
+        : [{ label: "方法3:cors.eu.org", target: cleanFetchUrl }];
 
     for (const item of corsEuTargets) {
       try {
@@ -522,22 +529,25 @@ export default function App() {
     }
 
     // --- PHASE 4: METHOD 4 (Universal Reader Proxy: r.jina.ai) ---
-    try {
-      addLog(`[方法4] 汎用リーダープロキシ (r.jina.ai) 経由で記事本文の取得を試みます...`);
-      const pUrl = `https://r.jina.ai/${finalCleanUrl}`;
-      addLog(`プロキシURL: ${pUrl}`);
+    // Skip r.jina.ai when targeting note JSON API directly (blocked by CloudFront for Jina; use allorigins directly)
+    if (!isAlreadyNoteApiUrl) {
+      try {
+        addLog(`[方法4] 汎用リーダープロキシ (r.jina.ai) 経由で記事本文の取得を試みます...`);
+        const pUrl = `https://r.jina.ai/${finalCleanUrl}`;
+        addLog(`プロキシURL: ${pUrl}`);
 
-      const proxyRes = await fetchWithTimeout(pUrl, 8000);
-      addLog(`r.jina.ai 応答: HTTP ${proxyRes.status}`);
+        const proxyRes = await fetchWithTimeout(pUrl, 8000);
+        addLog(`r.jina.ai 応答: HTTP ${proxyRes.status}`);
 
-      if (proxyRes.ok) {
-        const mdContent = await proxyRes.text();
-        if (tryParsingContent(mdContent, "方法4:r.jina.ai")) return;
-      } else {
-        addLog(`r.jina.ai がエラーを返しました。HTTP ${proxyRes.status}`);
+        if (proxyRes.ok) {
+          const mdContent = await proxyRes.text();
+          if (tryParsingContent(mdContent, "方法4:r.jina.ai")) return;
+        } else {
+          addLog(`r.jina.ai がエラーを返しました。HTTP ${proxyRes.status}`);
+        }
+      } catch (e: any) {
+        addLog(`[方法4 失敗] r.jina.ai からのエラー: ${e.message || e}`);
       }
-    } catch (e: any) {
-      addLog(`[方法4 失敗] r.jina.ai からのエラー: ${e.message || e}`);
     }
 
     // --- PHASE 5: METHOD 5 (Backup Public Proxy: allorigins.win) ---
@@ -547,7 +557,7 @@ export default function App() {
       const corsProxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetForAllOrigins)}&_=${Date.now()}`;
       addLog(`フェッチ先: ${corsProxyUrl}`);
       
-      const response = await fetchWithTimeout(corsProxyUrl, 6000);
+      const response = await fetchWithTimeout(corsProxyUrl, 8000);
       addLog(`allorigins.win 応答: HTTP ${response.status}`);
       
       if (response.ok) {
@@ -621,11 +631,45 @@ export default function App() {
         setIsLoadingUrl(false);
       }
 
-      // B. Load from external Blog URL (if CORS permits or utilizing free proxy fallback)
-      let blogUrlParam = searchParams.get('url') || searchParams.get('blog_url') || searchParams.get('utm_source') || searchParams.get('ref') || searchParams.get('source');
-      if (blogUrlParam) {
-        const extractedUrl = blogUrlParam.match(/https?:\/\/[^\s]+/);
-        if (extractedUrl) blogUrlParam = extractedUrl[0];
+      // B. Load from external Blog URL with priority:
+      //    1. ?n=記事ID (note.com short format)
+      //    2. ?u=Base64文字列 (UTF-8 URL-safe Base64)
+      //    3. ?url=元のURL (legacy / standard format)
+      let blogUrlParam: string | null = null;
+
+      const noteShortParam = (searchParams.get('n') || '').trim();
+      if (noteShortParam) {
+        const cleanNoteId = noteShortParam.match(/^[a-zA-Z0-9]+$/)?.[0];
+        if (cleanNoteId) {
+          addLog(`note短縮パラメータ (?n=${cleanNoteId}) を検出しました。note API 経由で記事を読み込みます。`);
+          blogUrlParam = `https://note.com/api/v3/notes/${cleanNoteId}`;
+        } else {
+          setUrlFetchError("note記事IDパラメータ (?n=...) の形式が正しくありません。英数字の記事ID（例: n12456177606d）をご確認ください。");
+          return;
+        }
+      }
+
+      if (!blogUrlParam) {
+        const base64UrlParam = (searchParams.get('u') || '').trim();
+        if (base64UrlParam) {
+          const decodedUrl = decodeBase64UrlToUrl(base64UrlParam);
+          if (decodedUrl && /^https?:\/\/\S+/i.test(decodedUrl.trim())) {
+            const extractedUrl = decodedUrl.trim().match(/https?:\/\/[^\s"'<>]+/i);
+            blogUrlParam = extractedUrl ? extractedUrl[0] : decodedUrl.trim();
+            addLog(`URLセーフBase64パラメータ (?u=...) をUTF-8デコードしました: ${blogUrlParam}`);
+          } else {
+            setUrlFetchError("Base64形式のURLパラメータ (?u=...) のデコードに失敗しました。リンクが途中で切れていないかご確認ください。");
+            return;
+          }
+        }
+      }
+
+      if (!blogUrlParam) {
+        blogUrlParam = searchParams.get('url') || searchParams.get('blog_url') || searchParams.get('utm_source') || searchParams.get('ref') || searchParams.get('source');
+        if (blogUrlParam) {
+          const extractedUrl = blogUrlParam.match(/https?:\/\/[^\s]+/);
+          if (extractedUrl) blogUrlParam = extractedUrl[0];
+        }
       }
       
       // Load from Referrer optionally (if ?auto=1 is passed, useful for transitions from external blogs)
@@ -1151,6 +1195,11 @@ export default function App() {
             onCreateBlog={handleCreateBlog}
             onPlayScenario={handlePlayScenario}
             scenarios={scenarios}
+            appBaseUrl={currentAppURL}
+            integrationBlogUrl={integrationBlogUrl}
+            onIntegrationBlogUrlChange={setIntegrationBlogUrl}
+            onTestLoadUrl={fetchScenarioFromUrl}
+            cinemaQuerySuffix={cinemaQuerySuffix}
           />
         )}
         
@@ -1224,59 +1273,28 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Method A: Static url parameter */}
+              {/* Method A: Static url / Base64 / note short parameter */}
               <div className="border border-zinc-200 rounded-xl p-5 bg-zinc-50 space-y-4">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2 bg-blue-100 text-blue-900 border border-blue-200 px-3 py-1 rounded-full text-[10px] font-bold uppercase">
                     方式 A
                   </div>
-                  <span className="text-xs font-bold text-zinc-700">記事のURLをパラメータとして引き渡す方法</span>
+                  <span className="text-xs font-bold text-zinc-700">記事のURLをパラメータとして引き渡す方法（推奨）</span>
                 </div>
                 <p className="text-xs text-zinc-650/90 leading-relaxed font-semibold">
-                  別画面でゲームを独立起動したい場合、URLのクエリパラメータ「<code>?url=ブログ記事URL</code>」のような形式を指定して遷移・リダイレクトさせます。<br />
-                  VisuNov が自動でターゲットリンク先のテキストを解析し、CORSを自動回避(AllOriginsプロキシなど)しながら会話劇を構築します。
+                  別画面でゲームを独立起動したい場合、URLのクエリパラメータ（リッチカード用Base64形式 <code>?u=...</code>、note短縮形式 <code>?n=記事ID</code>、通常形式 <code>?url=ブログ記事URL</code>）を指定してリンクを設置します。<br />
+                  VisuNov が自動でターゲットリンク先のテキストを解析し、CORSを自動回避しながら会話劇を構築します。
                 </p>
 
                 {/* Live Link generator */}
-                <div className="bg-white border border-zinc-200 rounded-xl p-4 space-y-3">
-                  <div>
-                    <label className="block text-[10px] font-black uppercase text-zinc-400 mb-1">
-                      連携させたい実際のブログ記事 URL
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="url"
-                        value={integrationBlogUrl}
-                        onChange={(e) => setIntegrationBlogUrl(e.target.value)}
-                        className="flex-1 text-xs px-3 py-2 border border-zinc-200 rounded-lg focus:outline-none focus:border-blue-500 bg-zinc-50 focus:bg-white"
-                        placeholder="https://myblogsite.com/life-strategy"
-                      />
-                      <button
-                        onClick={() => fetchScenarioFromUrl(integrationBlogUrl)}
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition-all shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        <span>テスト読込</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="block text-[10px] font-black uppercase text-zinc-400 mb-1">
-                      生成されたリダイレクト用リンク (クリックでコピー)
-                    </span>
-                    <div className="bg-zinc-50 p-2.5 rounded-lg border font-mono text-[11px] text-zinc-700 break-all flex items-center justify-between gap-4">
-                      <span className="select-all flex-1 line-clamp-1">{directLinkUrl}</span>
-                      <button
-                        onClick={() => handleCopy(directLinkUrl)}
-                        className="p-1.5 hover:bg-zinc-200 rounded text-zinc-500 transition-all shrink-0 cursor-pointer"
-                        title="URLをコピー"
-                      >
-                        <Copy className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <PlayLinkGenerator
+                  baseUrl={currentAppURL}
+                  blogUrl={integrationBlogUrl}
+                  onBlogUrlChange={setIntegrationBlogUrl}
+                  onTestLoad={fetchScenarioFromUrl}
+                  cinemaQuerySuffix={cinemaQuerySuffix}
+                  compact
+                />
               </div>
 
               {/* Method B: Referrer auto-read */}

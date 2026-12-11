@@ -4,6 +4,9 @@
  */
 
 import { ScenarioConfig, BlogItem } from '../types';
+import nuubousanCharHibiki from '../assets/images/nuubousan_char_hibiki.jpg';
+import nuubousanCharSatoshi from '../assets/images/nuubousan_char_satoshi.png';
+import nuubousanBgStudyRoom from '../assets/images/nuubousan_bg_study_room.jpg';
 
 export const DEFAULT_SCENARIOS: Record<string, ScenarioConfig> = {
   "汎用": {
@@ -103,6 +106,32 @@ export const DEFAULT_SCENARIOS: Record<string, ScenarioConfig> = {
       "平原": "./assets/images/anime_fantasy_road_background_1781857544323.jpg",
       "王宮": "./assets/images/medieval_palace_1782112684164.jpg"
     }
+  },
+  "ぬうぼうさん": {
+    id: "ぬうぼうさん",
+    name: "ぬうぼうさん",
+    themeColor: "slate",
+    characters: {
+      "ヒビキ": {
+        key: "ヒビキ",
+        displayName: "ヒビキ",
+        avatarUrl: nuubousanCharHibiki,
+        color: "#94a3b8",
+        position: "left"
+      },
+      "サトシ": {
+        key: "サトシ",
+        displayName: "サトシ",
+        avatarUrl: nuubousanCharSatoshi,
+        color: "#dc2626",
+        position: "right"
+      }
+    },
+    scenes: {
+      "標準": nuubousanBgStudyRoom,
+      "勉強部屋": nuubousanBgStudyRoom
+    },
+    items: {}
   }
 };
 
