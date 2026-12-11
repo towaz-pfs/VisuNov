@@ -31,10 +31,15 @@ jobs:
       - name: Run linter
         run: npm run lint
 
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+
       - name: Build static site
         run: npm run build
         env:
-          VITE_APP_URL: ${{ secrets.VITE_APP_URL }}
+          VITE_APP_URL: ${{ secrets.VITE_APP_URL || steps.pages.outputs.base_url }}
 
       - name: Upload Artifact
         uses: actions/upload-pages-artifact@v3

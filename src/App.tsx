@@ -314,32 +314,44 @@ export default function App() {
   const [detectedLinks, setDetectedLinks] = useState<{ url: string; title: string }[]>([]);
 
   const fetchScenarioFromUrl = async (blogUrlParam: string, isSecondaryAttempt: boolean = false) => {
-    let finalCleanUrl = blogUrlParam;
-    
-    // Clean tracking & styling parameters that trigger mobile redirection in ameblo
-    try {
-      const urlObj = new URL(blogUrlParam);
-      if (urlObj.hostname.includes('ameblo.jp')) {
-        const keysToRemove = ['frm_id', 'device_id', 'amba', 'gamp', 'amp', 'page', 'device'];
-        keysToRemove.forEach(k => urlObj.searchParams.delete(k));
-        finalCleanUrl = urlObj.toString();
+    let finalCleanUrl = (blogUrlParam || '').trim();
+    if (!/^https?:\/\/\S+$/i.test(finalCleanUrl)) {
+      const extracted = finalCleanUrl.match(/https?:\/\/[^\s"'<>]+/i);
+      if (extracted) {
+        finalCleanUrl = extracted[0];
       }
-    } catch(e: any) {
-      console.warn("Could not clean tracking params:", e);
     }
 
     if (!isSecondaryAttempt) {
       setFetchLogs([]); // Reset diagnostic logs
       setDetectedLinks([]); // Clear previous suggestions
     }
+
+    // Validate URL and clean tracking & styling parameters that trigger mobile redirection in ameblo
+    try {
+      const urlObj = new URL(finalCleanUrl);
+      if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
+        throw new Error('Unsupported protocol');
+      }
+      if (urlObj.hostname.includes('ameblo.jp')) {
+        const keysToRemove = ['frm_id', 'device_id', 'amba', 'gamp', 'amp', 'page', 'device'];
+        keysToRemove.forEach(k => urlObj.searchParams.delete(k));
+        finalCleanUrl = urlObj.toString();
+      }
+    } catch {
+      setIsLoadingUrl(false);
+      setUrlFetchError("有効なURL（https://...）を入力してください。余分なテキストやログが混ざっていないかご確認ください。");
+      return;
+    }
+
     setIsLoadingUrl(true);
     setUrlFetchError(null);
     setShowDebugLogs(true); // Automatically expand log drawer so the user can see real-time progress!
 
     addLog(`=== 外部ブログのシナリオ取得プロセスを開始します ${isSecondaryAttempt ? '(自動追従フェッチ)' : ''} ===`);
-    addLog(`入力URL: ${blogUrlParam}`);
+    addLog(`入力URL: ${finalCleanUrl}`);
 
-    if (blogUrlParam.includes('s.ameblo.jp')) {
+    if (finalCleanUrl.includes('s.ameblo.jp')) {
       addLog(`検出: アメブロモバイル専用ドメイン (s.ameblo.jp)。`);
       addLog(`PC向けデスクトップレイアウトを強制するために ameblo.jp に書き換えます。`);
       finalCleanUrl = finalCleanUrl.replace('s.ameblo.jp', 'ameblo.jp');
@@ -622,11 +634,42 @@ export default function App() {
         try {
           const refUrlObj = new URL(document.referrer);
           const currentUrlObj = new URL(window.location.href);
+          const refHost = refUrlObj.hostname.toLowerCase();
           
           // Exclude internal domain matches to prevent infinite fetch loops
-          if (refUrlObj.hostname !== currentUrlObj.hostname && 
-              !refUrlObj.hostname.includes('localhost') && 
-              !refUrlObj.hostname.includes('127.0.0.1')) {
+          if (refHost !== currentUrlObj.hostname.toLowerCase() && 
+              !refHost.includes('localhost') && 
+              !refHost.includes('127.0.0.1')) {
+            // Detect browsers stripping full article path to root origin on multi-user platforms (e.g. https://note.com/)
+            const sharedPlatformHosts = [
+              'note.com',
+              'ameblo.jp',
+              's.ameblo.jp',
+              'zenn.dev',
+              'qiita.com',
+              'medium.com',
+              'hatenablog.com',
+              'hatena.ne.jp',
+              'fc2.com',
+              'livedoor.jp',
+              'blog.livedoor.jp',
+              'x.com',
+              'twitter.com',
+              't.co',
+            ];
+            const isOriginOnly = (refUrlObj.pathname === '/' || refUrlObj.pathname === '') && !refUrlObj.search;
+            const isSharedPlatformRoot = isOriginOnly && sharedPlatformHosts.includes(refHost);
+
+            if (isSharedPlatformRoot) {
+              addLog(`検出: リファラー流入 (?auto=1) を検知しましたが、ブラウザのセキュリティ仕様 (Referrer-Policy) により記事パスが省略されドメインのみ (${document.referrer}) になっています。`);
+              addLog(`共有プラットフォーム (${refHost}) ではトップドメインから個別の記事URLを特定できないため取得を中断します。`);
+              setIntegrationBlogUrl('');
+              setUrlFetchError(
+                `遷移元（${refHost}）のブラウザ仕様により、リファラー情報から記事のURLが省略され「${document.referrer}」のみが渡されました。note など HTML に referrerpolicy="unsafe-url" を設定できないサービスでは、方式A（?url=記事のURL）でリンクを作成してください。`
+              );
+              return;
+            }
+
             addLog(`自動検出: リファラー流入 (?auto=1) を検知 (${document.referrer})。自動的にブログURLとしてセットします。`);
             blogUrlParam = document.referrer;
           }
@@ -634,6 +677,7 @@ export default function App() {
       }
 
       if (blogUrlParam) {
+        setIntegrationBlogUrl(blogUrlParam);
         fetchScenarioFromUrl(blogUrlParam);
       }
     };
@@ -934,7 +978,20 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="flex gap-3 w-full mt-2">
+                <div className="w-full space-y-2 text-left">
+                  <label className="block text-[10px] font-bold text-zinc-400">
+                    記事URLを直接入力して読み込む
+                  </label>
+                  <input
+                    type="url"
+                    value={integrationBlogUrl}
+                    onChange={(e) => setIntegrationBlogUrl(e.target.value)}
+                    placeholder="https://note.com/ユーザー名/n/記事ID"
+                    className="w-full text-xs px-3 py-2.5 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-xl text-white placeholder:text-zinc-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex gap-3 w-full mt-1">
                   <button
                     onClick={() => {
                       setUrlFetchError(null);
@@ -953,7 +1010,7 @@ export default function App() {
                     className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-1"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>再試行する</span>
+                    <span>読み込む / 再試行</span>
                   </button>
                 </div>
               </div>
@@ -1236,13 +1293,13 @@ export default function App() {
 
                 <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4 space-y-2 mt-2">
                   <span className="block text-[11px] font-bold text-yellow-800 mb-1">
-                    ⚠️ リファラーから生のURLが消去されてしまう場合
+                    ⚠️ リファラーから生のURLが消去されてしまう場合（note・アメブロ等での注意点）
                   </span>
                   <p className="text-[11px] text-yellow-800/90 leading-relaxed">
-                    多くのブログでは、プライバシー保護の観点からリファラー（流入元URL）がドメインのみに丸められてしまいます。<br/>
-                    これを回避するには、ブログ記事内のリンクタグに <strong><code className="bg-yellow-100 px-1 py-0.5 rounded">referrerpolicy="unsafe-url"</code></strong> を追加してください。<br/>
+                    多くのブログでは、ブラウザのセキュリティ仕様によりリファラー（流入元URL）がドメインのみ（例: <code>https://note.com/</code>）に省略されます。<br/>
+                    HTMLを直接編集できるブログでは、リンクタグに <strong><code className="bg-yellow-100 px-1 py-0.5 rounded">referrerpolicy="unsafe-url"</code></strong> を追加してください。<br/>
                     <code>&lt;a href="{currentAppURL}?auto=1{cinemaQuerySuffix}" referrerpolicy="unsafe-url"&gt;ゲームを起動&lt;/a&gt;</code> <br/>
-                    また、<strong><code className="bg-yellow-100 px-1 py-0.5 rounded">?utm_source=ブログ記事URL</code></strong> や <strong><code className="bg-yellow-100 px-1 py-0.5 rounded">?ref=ブログ記事URL</code></strong> などのリンクパラメータを併用しても自動取得が可能です。CMSごとの固定URLタグ（<code>{'{Permalink}'}</code>など）を用いてURLを出力してください。
+                    <strong>※ note.com など記事内に HTML属性（<code>referrerpolicy="unsafe-url"</code>）を書けないサービスではリファラー方式で記事URLを特定できないため、上の「方式 A（<code>?url=記事URL</code>）」をご利用ください。</strong>
                   </p>
                 </div>
 
