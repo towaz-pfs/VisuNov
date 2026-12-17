@@ -9,31 +9,6 @@ import nuubousanCharSatoshi from '../assets/images/nuubousan_char_satoshi.png';
 import nuubousanBgStudyRoom from '../assets/images/nuubousan_bg_study_room.jpg';
 
 export const DEFAULT_SCENARIOS: Record<string, ScenarioConfig> = {
-  "汎用": {
-    id: "汎用",
-    name: "汎用",
-    themeColor: "slate",
-    characters: {
-      "男性": {
-        key: "男性",
-        displayName: "男性",
-        avatarUrl: "./assets/images/human_male_silhouette_1782368530945.jpg",
-        color: "#475569", // slate-600
-        position: "left"
-      },
-      "女性": {
-        key: "女性",
-        displayName: "女性",
-        avatarUrl: "./assets/images/human_female_silhouette_1782368561164.jpg",
-        color: "#f43f5e", // rose-500
-        position: "right"
-      }
-    },
-    scenes: {
-      "標準": "./assets/images/anime_horizon_background_1782368496132.jpg",
-      "地平線": "./assets/images/anime_horizon_background_1782368496132.jpg"
-    }
-  },
   "上司と部下": {
     id: "上司と部下",
     name: "上司と部下",
@@ -65,6 +40,31 @@ export const DEFAULT_SCENARIOS: Record<string, ScenarioConfig> = {
         name: "パソコン",
         imageUrl: "./assets/images/office_laptop_item_1796698731879.jpg"
       }
+    }
+  },
+  "汎用": {
+    id: "汎用",
+    name: "汎用",
+    themeColor: "slate",
+    characters: {
+      "男性": {
+        key: "男性",
+        displayName: "男性",
+        avatarUrl: "./assets/images/human_male_silhouette_1782368530945.jpg",
+        color: "#475569", // slate-600
+        position: "left"
+      },
+      "女性": {
+        key: "女性",
+        displayName: "女性",
+        avatarUrl: "./assets/images/human_female_silhouette_1782368561164.jpg",
+        color: "#f43f5e", // rose-500
+        position: "right"
+      }
+    },
+    scenes: {
+      "標準": "./assets/images/anime_horizon_background_1782368496132.jpg",
+      "地平線": "./assets/images/anime_horizon_background_1782368496132.jpg"
     }
   },
   "ファンタジー": {

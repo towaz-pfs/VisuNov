@@ -140,7 +140,7 @@ const extractTextFromHtml = (htmlContent: string) => {
 };
 
 export default function App() {
-  const [blogs, setBlogs] = useLocalStorage<BlogItem[]>('visunov-blogs-v2', DEFAULT_BLOGS);
+  const [blogs, setBlogs] = useLocalStorage<BlogItem[]>('visunov-blogs-v3', DEFAULT_BLOGS);
   const [storedScenarios, setScenarios] = useLocalStorage<Record<string, ScenarioConfig>>('visunov-scenarios-config', DEFAULT_SCENARIOS);
   const scenarios = React.useMemo(() => {
     const merged: Record<string, ScenarioConfig> = { ...DEFAULT_SCENARIOS };

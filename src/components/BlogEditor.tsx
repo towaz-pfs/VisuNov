@@ -6,8 +6,36 @@
 import React, { useMemo } from 'react';
 import { BlogItem, ParsedScenario, ScenarioConfig } from '../types';
 import { parseBlogContent } from '../utils/parser';
-import { FileText, Play, Plus, BookOpen, AlertCircle, Layout, HelpCircle, RotateCcw } from 'lucide-react';
+import { FileText, Play, Plus, BookOpen, AlertCircle, Layout, HelpCircle, RotateCcw, Layers, ChevronDown } from 'lucide-react';
 import PlayLinkGenerator from './PlayLinkGenerator';
+
+function buildAssetTemplateContent(
+  targetAssetId: string,
+  scenarios: Record<string, ScenarioConfig>
+): string {
+  const config = scenarios[targetAssetId];
+  if (!config) return '';
+
+  const charNames = Object.keys(config.characters || {}).slice(0, 4);
+  const sceneNames = Object.keys(config.scenes || {});
+  const defaultScene = config.scenes?.['標準'] ? '標準' : (sceneNames[0] || '標準');
+  const char1 = charNames[0] || '一人目';
+  const char2 = charNames[1] || '二人目';
+
+  return [
+    '【タイトル】',
+    'ここにタイトルを入力',
+    '',
+    `【${targetAssetId}】`,
+    `【シーン】${defaultScene}`,
+    `【登場人物】${charNames.join('、')}`,
+    '',
+    `${char1}: 脚本家になることにしたの`,
+    `${char2}: 脚本家に？`,
+    '',
+    '【おわり】',
+  ].join('\n');
+}
 
 interface BlogEditorProps {
   blogs: BlogItem[];
@@ -64,8 +92,8 @@ export default function BlogEditor({
       <div className="flex flex-col gap-6 bg-white border border-zinc-200 rounded-2xl p-5 md:p-8 shadow-sm" id="blog-editor-main">
         {currentBlog ? (
           <>
-            {parsedScenarios.length > 0 && (
-              <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {parsedScenarios.map((scenario) => {
                   const config = scenarios[scenario.id];
                   const matchedName = config ? config.name : `カスタム(${scenario.id})`;
@@ -82,7 +110,40 @@ export default function BlogEditor({
                   );
                 })}
               </div>
-            )}
+
+              {/* Asset Switcher Dropdown on the right end */}
+              <div className="relative ml-auto shrink-0">
+                <Layers className="w-3.5 h-3.5 text-purple-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  aria-label="アセットを切替える"
+                  id="select-switch-asset"
+                  value=""
+                  onChange={(e) => {
+                    const targetAssetId = e.target.value;
+                    if (!targetAssetId || !currentBlog) return;
+                    const nextContent = buildAssetTemplateContent(targetAssetId, scenarios);
+                    if (nextContent) {
+                      onUpdateBlog(currentBlog.id, { content: nextContent });
+                    }
+                  }}
+                  className="appearance-none bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-purple-300 text-zinc-700 font-bold text-xs rounded-xl pl-8 pr-8 py-2.5 shadow-xs transition-all cursor-pointer focus:outline-none focus:border-purple-500"
+                >
+                  <option value="" disabled>
+                    アセットを切替える
+                  </option>
+                  {(Object.values(scenarios) as ScenarioConfig[]).map((asset) => {
+                    const isCurrent = parsedScenarios[0]?.id === asset.id;
+                    return (
+                      <option key={asset.id} value={asset.id}>
+                        {asset.name || asset.id}
+                        {isCurrent ? '（現在）' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-zinc-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
 
             {/* Content Textarea */}
             <div className="flex flex-col notranslate" id="editor-body" translate="no">
