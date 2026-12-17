@@ -16,6 +16,9 @@ import { useLocalStorage } from './hooks/useLocalStorage';
 import { BookOpen, Sliders, Play, Compass, Info, Share2, Copy, Check, Link, RotateCcw, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
+// Google Apps Script (GAS) 独自プロキシURL（設定されている場合は最優先でGASのみを使用／空文字なら既存の外部プロキシを使用）
+const GAS_PROXY_URL = "";
+
 const extractTextFromHtml = (htmlContent: string) => {
   const trimmedRaw = htmlContent.trim();
 
@@ -451,6 +454,89 @@ export default function App() {
       : null;
     if (noteApiUrl) {
       addLog(`note.com の記事ID (${noteArticleId}) を検出しました。高速APIエンドポイントを使用します: ${noteApiUrl}`);
+    }
+
+    // --- PHASE 0: GAS PROXY (Strict Exclusive Priority when GAS_PROXY_URL is configured) ---
+    const gasProxyBase = GAS_PROXY_URL.trim();
+    if (gasProxyBase) {
+      const gasTargets = isAlreadyNoteApiUrl
+        ? [{ label: "GASプロキシ(note API)", target: finalCleanUrl }]
+        : noteApiUrl
+          ? [
+              { label: "GASプロキシ(HTML)", target: finalCleanUrl },
+              { label: "GASプロキシ(note API)", target: noteApiUrl },
+            ]
+          : [{ label: "GASプロキシ", target: finalCleanUrl }];
+
+      let lastGasError = "";
+
+      for (const item of gasTargets) {
+        try {
+          addLog(`[${item.label}] 独自GASプロキシ経由で取得を開始します...`);
+          const separator = gasProxyBase.includes('?') ? '&' : '?';
+          const gasRequestUrl = `${gasProxyBase}${separator}url=${encodeURIComponent(item.target)}`;
+          addLog(`GASリクエストURL: ${gasRequestUrl}`);
+
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 15000);
+          let gasRes: Response;
+          try {
+            gasRes = await fetch(gasRequestUrl, {
+              method: 'GET',
+              redirect: 'follow',
+              signal: controller.signal,
+            });
+          } finally {
+            clearTimeout(timer);
+          }
+
+          addLog(`GASプロキシ応答: HTTP ${gasRes.status}`);
+
+          const rawBody = await gasRes.text();
+          let data: { status?: number; contents?: string; error?: string } | null = null;
+          try {
+            data = JSON.parse(rawBody);
+          } catch {
+            lastGasError = `GASプロキシから有効なJSONが返却されませんでした (HTTP ${gasRes.status})。GASのデプロイ設定（アクセスできるユーザー: 全員）をご確認ください。`;
+            addLog(`[${item.label} 失敗] ${lastGasError}`);
+            continue;
+          }
+
+          if (data?.error) {
+            lastGasError = `GASプロキシエラー: ${data.error}`;
+            addLog(`[${item.label} エラー] ${data.error}`);
+            continue;
+          }
+
+          if (!gasRes.ok) {
+            lastGasError = `GASプロキシがHTTPエラー (${gasRes.status}) を返しました。`;
+            addLog(`[${item.label} 失敗] ${lastGasError}`);
+            continue;
+          }
+
+          if (typeof data?.contents === 'string' && data.contents.trim().length > 0) {
+            if (typeof data.status === 'number') {
+              addLog(`[${item.label}] 取得先ステータス: HTTP ${data.status}`);
+            }
+            if (tryParsingContent(data.contents, item.label)) return;
+            lastGasError = "GASプロキシで記事を取得しましたが、本文内に【タイトル】などのシナリオタグが見つかりませんでした。";
+          } else {
+            lastGasError = "GASプロキシのレスポンスに contents が含まれていませんでした。";
+            addLog(`[${item.label} 警告] ${lastGasError}`);
+          }
+        } catch (err: any) {
+          lastGasError = `GASプロキシへの接続に失敗しました。理由: ${err?.message || err}`;
+          addLog(`[${item.label} 失敗] ${lastGasError}`);
+        }
+      }
+
+      // GAS_PROXY_URL が設定されている場合は既存の外部プロキシへフォールバックせずエラーで終了する
+      setUrlFetchError(
+        lastGasError ||
+          "GASプロキシ経由でのシナリオ取得に失敗しました。GASプロキシのURL・デプロイ設定、および記事内の【タイトル】タグをご確認ください。"
+      );
+      setIsLoadingUrl(false);
+      return;
     }
 
     // --- PHASE 1: METHOD 1 (Server-side PC Proxy) ---
